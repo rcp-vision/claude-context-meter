@@ -16,18 +16,46 @@ const STOPS: ReadonlyArray<readonly [number, [number, number, number]]> = [
   [100, [220, 38, 38]],
 ]
 
-// The desktop's own context indicator sums the per-category estimate that
-// /context shows, against the model's window. The meter uses the same figure,
-// so the two always agree; it falls back to the last response's input tokens
-// where no estimate is available.
+// The engine does not pass a plugin the lower window that it gives a session
+// on the model's default: a model with a 1M limit runs in 400K while the
+// conversation is under 200K tokens, and the desktop's own indicator measures
+// against those 400K. The meter assumes the same figures.
+const LONG_WINDOW = 1_000_000
+const AUTO_WINDOW = 400_000
+const AUTO_WINDOW_BELOW = 200_000
+
+// The window that /context and the desktop's indicator measure against: the
+// compaction window where one is set, else the model's limit.
+export function windowOf(context: SessionContextUsage, tokens: number): number {
+  const measured = context.breakdown?.rawMaxTokens
+
+  if (measured === undefined || measured <= 0) {
+    return context.window
+  }
+
+  const isOnDefault = context.breakdown?.autocompactSource === 'model-default'
+
+  return isOnDefault && measured === LONG_WINDOW && tokens < AUTO_WINDOW_BELOW ? AUTO_WINDOW : measured
+}
+
+// The desktop's own context indicator shows the per-category estimate that
+// /context shows, against the window of `windowOf`. The meter uses the same
+// two figures, so the two agree. Where no estimate is available, it falls
+// back to the last response's input tokens and the model's window.
 export function toFill(context: SessionContextUsage): Fill | null {
   const tokens = context.breakdown?.totalTokens ?? context.tokens
 
-  if (tokens === undefined || context.window <= 0) {
+  if (tokens === undefined) {
     return null
   }
 
-  return { tokens, window: context.window, percent: Math.round((tokens / context.window) * 100) }
+  const window = windowOf(context, tokens)
+
+  if (window <= 0) {
+    return null
+  }
+
+  return { tokens, window, percent: Math.round((tokens / window) * 100) }
 }
 
 async function refresh($: EngineInterface): Promise<void> {

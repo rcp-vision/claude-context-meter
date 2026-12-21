@@ -56,6 +56,19 @@ The meter reads the context fill that the model reports with each response.
 It appears after the first response of a session. A session that you resume or
 that was just compacted shows the meter again after its next response.
 
+The percentage is measured against the window that `/context` and the app's
+own indicator show:
+
+- If a compaction window is set for the session, the meter uses that window.
+- If the session is on the model's default and the model has a 1M limit, the
+  meter uses 400K while the conversation is under 200K tokens. For example,
+  109.7K tokens show as 27%.
+- Otherwise the meter uses the model's limit.
+
+**Note:** Claude Code does not pass the 400K figure to plugins. The meter
+assumes it, so the percentage can differ from the app's indicator if Claude
+Code changes that window.
+
 ## Update
 
 ```bash

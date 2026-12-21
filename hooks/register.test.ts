@@ -16,7 +16,37 @@ test('fills segments in proportion to the percentage', () => {
   expect(filledSegments(50, 6)).toBe(3)
 })
 
-test('uses the per-category estimate against the model window', () => {
+test('measures the estimate against a compaction window that is set', () => {
+  // Read from the engine with CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000.
+  const fill = toFill({
+    window: 1_000_000,
+    breakdown: { totalTokens: 45_761, rawMaxTokens: 400_000, autocompactSource: 'env' } as never,
+  })
+
+  expect(fill).toEqual({ tokens: 45_761, window: 400_000, percent: 11 })
+})
+
+test('assumes the lower window of a session on the model default', () => {
+  // The desktop showed 109.7K / 400K (27%) for these figures.
+  const fill = toFill({
+    tokens: 109_724,
+    window: 1_000_000,
+    percent: 11,
+    breakdown: { totalTokens: 109_724, rawMaxTokens: 1_000_000, autocompactSource: 'model-default' } as never,
+  })
+
+  expect(fill).toEqual({ tokens: 109_724, window: 400_000, percent: 27 })
+})
+
+test('keeps the model limit from 200K tokens and for a smaller model', () => {
+  const long = { rawMaxTokens: 1_000_000, autocompactSource: 'model-default' }
+  const short = { rawMaxTokens: 200_000, autocompactSource: 'model-default' }
+
+  expect(toFill({ window: 1_000_000, breakdown: { ...long, totalTokens: 250_000 } as never })?.percent).toBe(25)
+  expect(toFill({ window: 200_000, breakdown: { ...short, totalTokens: 50_000 } as never })?.percent).toBe(25)
+})
+
+test('keeps the model window where the estimate names none', () => {
   const fill = toFill({
     tokens: 600_000,
     window: 1_000_000,
